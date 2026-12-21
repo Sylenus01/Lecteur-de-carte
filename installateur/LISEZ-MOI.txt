@@ -1,0 +1,22 @@
+INSTALLATION DU LECTEUR DE CARTE
+================================
+
+L'installateur est fourni en deux fichiers (chacun fait moins de 100 Mo,
+limite imposée par GitHub).
+
+1. Téléchargez le dépôt au format ZIP (bouton « Code » > « Download ZIP »
+   sur la page GitHub du dépôt) et extrayez le fichier ZIP.
+2. Ouvrez le dossier « installateur » qui se trouve dans le dépôt extrait.
+3. Double-cliquez sur le fichier « Assembler-installateur.bat ».
+   L'installateur « Lecteur de carte Setup 1.0.0.exe » est recréé dans ce dossier.
+4. Double-cliquez sur « Lecteur de carte Setup 1.0.0.exe » pour lancer
+   l'installation.
+   Si Windows affiche « Windows a protégé votre PC » :
+   cliquez sur « Informations complémentaires » puis « Exécuter quand même ».
+   (L'application n'est pas signée numériquement.)
+
+L'application fonctionne ensuite hors connexion, sous Windows 10 et 11.
+Raccourcis créés dans le menu Démarrer et sur le bureau.
+
+Pour désinstaller : Panneau de configuration > Programmes > Programmes et
+fonctionnalités > Lecteur de carte > Désinstaller.

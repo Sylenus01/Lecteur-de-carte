@@ -8,13 +8,19 @@ les zones explorées par le groupe d'aventuriers.
 
 ## Installation (Windows 10 / 11)
 
-1. Téléchargez le fichier **`Lecteur de carte Setup 1.0.0.exe`** depuis la page
-   **[Releases](../../releases)** de ce dépôt (bouton « Lecteur de carte 1.0.0 »).
-2. Lancez ce fichier pour démarrer l'installation.
-   - Si Windows affiche « Windows a protégé votre PC » : l'application n'est pas
-     signée numériquement. Cliquez sur **Informations complémentaires** puis
-     **Exécuter quand même**.
-3. L'application est installée pour votre compte utilisateur, avec un raccourci
+L'installateur est fourni dans le dossier **`installateur/`** du dépôt, sous
+deux fichiers de moins de 100 Mo chacun (limite GitHub) :
+
+1. Téléchargez le dépôt au format ZIP (bouton **Code** > **Download ZIP**) et
+   extrayez-le.
+2. Ouvrez le dossier **`installateur`** et double-cliquez sur
+   **Assembler-installateur.bat** : l'installateur
+   **Lecteur de carte Setup 1.0.0.exe** est recréé dans ce dossier.
+   (Instructions aussi dans `installateur/LISEZ-MOI.txt`.)
+3. Lancez ce fichier pour démarrer l'installation. Si Windows affiche
+   « Windows a protégé votre PC » : l'application n'est pas signée numériquement,
+   cliquez sur **Informations complémentaires** puis **Exécuter quand même**.
+4. L'application est installée pour votre compte utilisateur, avec un raccourci
    dans le menu Démarrer et sur le bureau. **Aucune connexion Internet n'est
    nécessaire pour l'utiliser.**
 

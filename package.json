@@ -36,7 +36,11 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Lecteur de carte",
       "script": "scripts/installer.nsi"
-    }
+    },
+    "electronLanguages": [
+      "en-US",
+      "fr"
+    ]
   },
   "devDependencies": {
     "electron": "^45.8.2",
