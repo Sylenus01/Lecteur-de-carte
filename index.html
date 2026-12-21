@@ -106,6 +106,7 @@
         <h2>4. Pion et annotations</h2>
         <label class="checkbox"><input type="radio" name="mode" value="move" checked> Déplacer le pion</label>
         <label class="checkbox"><input type="radio" name="mode" value="mark"> Marquer exploré (coche)</label>
+        <label class="checkbox"><input type="radio" name="mode" value="fog"> Brouillard (remettre / retirer)</label>
         <label class="checkbox"><input type="radio" name="mode" value="annotate"> Annotation texte</label>
         <p id="pawn-status" class="info">Pion non placé.</p>
         <button id="btn-recenter">Recentrer la carte</button>
@@ -120,6 +121,7 @@
           <li>Clic gauche : agir sur l'hexagone survolé</li>
           <li>Clic droit : changer manuellement le brouillard d'un hexagone</li>
           <li>Mode « Marquer exploré » : ajoute une coche, sans modifier le brouillard</li>
+          <li>Mode « Brouillard » : clic pour couvrir ou découvrir un hexagone</li>
           <li>Mode « Annotation texte » : clic pour ajouter ou modifier un texte</li>
         </ul>
       </section>

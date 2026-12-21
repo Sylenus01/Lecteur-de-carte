@@ -257,7 +257,10 @@ function main() {
     const p = axialToPixel(h.q, h.r, grid.orientation, grid.size);
     const cx = grid.ox + p.x;
     const cy = grid.oy + p.y;
-    if (cx < 0 || cx > state.img.width || cy < 0 || cy > state.img.height) return null;
+    // Un hexagone est cliquable s'il intersecte l'image, même si son centre
+    // est hors des limites (hexagones partiels en bordure de carte).
+    if (cx + grid.size < 0 || cx - grid.size > state.img.width) return null;
+    if (cy + grid.size < 0 || cy - grid.size > state.img.height) return null;
     return h;
   }
 
@@ -353,7 +356,9 @@ function main() {
         const p = axialToPixel(q, r, grid.orientation, grid.size);
         const cx = grid.ox + p.x;
         const cy = grid.oy + p.y;
-        if (cx < 0 || cx > img.width || cy < 0 || cy > img.height) continue;
+        // Couvre aussi les hexagones partiels en bordure d'image.
+        if (cx + grid.size < 0 || cx - grid.size > img.width) continue;
+        if (cy + grid.size < 0 || cy - grid.size > img.height) continue;
         const pts = hexCorners(cx, cy, grid.orientation, grid.size);
         fogCtx.beginPath();
         fogCtx.moveTo(pts[0].x, pts[0].y);
@@ -443,7 +448,8 @@ function main() {
       const p = axialToPixel(q, r, grid.orientation, grid.size);
       const cx = grid.ox + p.x;
       const cy = grid.oy + p.y;
-      if (cx < 0 || cx > img.width || cy < 0 || cy > img.height) continue;
+      if (cx + grid.size < 0 || cx - grid.size > img.width) continue;
+      if (cy + grid.size < 0 || cy - grid.size > img.height) continue;
       const s = grid.size;
       const x = cx + s * 0.36;
       const y = cy - s * 0.36;
@@ -954,6 +960,10 @@ function main() {
       const key = h.q + ',' + h.r;
       if (state.checks.has(key)) state.checks.delete(key);
       else state.checks.add(key);
+    } else if (state.mode === 'fog') {
+      const key = h.q + ',' + h.r;
+      const cur = state.fog.get(key) || FOG_HIDDEN;
+      state.fog.set(key, cur === FOG_HIDDEN ? FOG_VISIBLE : FOG_HIDDEN);
     } else {
       state.pawn = h;
       applyReveal();
@@ -1042,6 +1052,8 @@ function main() {
       text = 'Cliquez sur un hexagone pour placer le pion du groupe.';
     } else if (state.mode === 'mark') {
       text = 'Cliquez sur un hexagone pour ajouter ou retirer la coche « exploré » (le brouillard ne change pas).';
+    } else if (state.mode === 'fog') {
+      text = 'Cliquez sur un hexagone pour remettre tout le brouillard dessus, ou le dévoiler s\'il est déjà couvert.';
     } else if (state.mode === 'annotate') {
       text = 'Cliquez pour ajouter un texte, ou sur un texte existant pour le modifier.';
     } else {

@@ -1,6 +1,6 @@
 {
   "name": "lecteur-de-carte",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "description": "Cartes d'exploration pour jeux de role avec brouillard de guerre",
   "main": "main.js",
   "author": "Sylenus01",

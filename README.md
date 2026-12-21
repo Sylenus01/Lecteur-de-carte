@@ -75,7 +75,9 @@ progression :
    ajouter un texte (noms de villes, remarques...). Cliquez sur un texte
    existant pour le modifier ou le supprimer.
 5. **Clic droit** sur un hexagone : changer manuellement le brouillard
-   (non exploré → semi-visible → exploré → non exploré).
+   (non exploré → semi-visible → exploré → non exploré). Le mode
+   « Brouillard (remettre / retirer) » permet aussi de couvrir ou de découvrir
+   un hexagone d'un simple clic, pour corriger une erreur de déplacement du pion.
 
 ## Commandes souris
 
