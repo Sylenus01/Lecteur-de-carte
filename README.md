@@ -1,28 +1,37 @@
 # Lecteur de carte
 
-Application de carte d'exploration pour jeux de rôle, avec brouillard de guerre.
-Elle permet d'afficher vos cartes Inkarnate (JPEG/PNG) et de révéler progressivement
+Application Windows de carte d'exploration pour jeux de rôle, avec brouillard de
+guerre. Elle affiche vos cartes Inkarnate (JPEG/PNG) et révèle progressivement
 les zones explorées par le groupe d'aventuriers.
+
+**Fonctionne hors connexion**, une fois installée. Compatible Windows 10 et 11.
 
 ## Installation (Windows 10 / 11)
 
-1. Téléchargez ce dépôt au format ZIP : bouton **Code** > **Download ZIP** sur la page GitHub du dépôt.
-2. Extrayez le fichier ZIP (clic droit > **Extraire tout...**).
-3. Double-cliquez sur le fichier **`index.html`**.
-   L'application s'ouvre dans votre navigateur (Edge, Chrome...).
-   **Aucune installation et aucune connexion Internet ne sont nécessaires.**
+1. Téléchargez le fichier **`Lecteur de carte Setup 1.0.0.exe`** depuis la page
+   **[Releases](../../releases)** de ce dépôt (bouton « Lecteur de carte 1.0.0 »).
+2. Lancez ce fichier pour démarrer l'installation.
+   - Si Windows affiche « Windows a protégé votre PC » : l'application n'est pas
+     signée numériquement. Cliquez sur **Informations complémentaires** puis
+     **Exécuter quand même**.
+3. L'application est installée pour votre compte utilisateur, avec un raccourci
+   dans le menu Démarrer et sur le bureau. **Aucune connexion Internet n'est
+   nécessaire pour l'utiliser.**
 
 ## Utilisation
 
 1. **Ouvrir une carte** : section « 1. Carte », bouton « Ouvrir une image... ».
-2. **Calibrer la grille d'hexagones** : section « 2. Grille d'hexagones », bouton « Calibrer la grille ».
+2. **Calibrer la grille d'hexagones** : section « 2. Grille d'hexagones », bouton
+   « Calibrer la grille ».
    - Cliquez au centre d'un hexagone de la carte.
-   - Ajustez la taille avec le curseur et choisissez l'orientation (« Pointes en haut » ou « Plats en haut »).
+   - Ajustez la taille avec le curseur et choisissez l'orientation
+     (« Pointes en haut » ou « Plats en haut »).
    - Cliquez sur « Valider ». Le pion du groupe se place au centre de la carte.
-3. **Explorer** : cliquez sur un hexagone pour déplacer le pion du groupe (icône dorée).
-   Le brouillard de guerre se dissipe autour de lui :
+3. **Explorer** : cliquez sur un hexagone pour déplacer le pion du groupe
+   (icône dorée). Le brouillard de guerre se dissipe autour de lui :
    - les hexagones du **rayon entièrement visible** sont révélés définitivement ;
    - ceux du **rayon semi-visible** sont partiellement visibles (brouillard léger).
+
    Les deux rayons se règlent dans la section « 3. Brouillard de guerre ».
    Les zones déjà découvertes restent visibles.
 4. **Marquer des hexagones entièrement explorés** : section « 4. Pion du groupe »,
@@ -40,6 +49,25 @@ les zones explorées par le groupe d'aventuriers.
 ## Sauvegarde
 
 La progression (grille, brouillard de guerre, position du pion, rayons) est
-enregistrée automatiquement dans le navigateur, pour chaque image.
-Utilisez le même navigateur et rouvrez la même image pour retrouver votre partie.
-Le bouton « Réinitialiser la progression » efface la progression de la carte courante.
+enregistrée automatiquement sur l'ordinateur, pour chaque image. Rouvez la même
+image pour retrouver votre partie. Le bouton « Réinitialiser la progression »
+efface la progression de la carte courante.
+
+## Désinstallation
+
+Panneau de configuration > Programmes > Programmes et fonctionnalités >
+**Lecteur de carte** > **Désinstaller** (ou clic droit sur le raccourci de
+désinstallation créé dans le menu Démarrer).
+
+## Reconstruction (développeurs)
+
+Prérequis : Node.js. La construction de l'installateur Windows utilise
+-electron-builder et son `makensis` Linux (aucun Wine requis).
+
+```bash
+npm install
+npm run icons    # génère icon.png puis icon.ico
+npm run dist     # produit dist/Lecteur de carte Setup 1.0.0.exe
+```
+
+Le script d'installation est `scripts/installer.nsi`.

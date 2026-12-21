@@ -1,0 +1,45 @@
+{
+  "name": "lecteur-de-carte",
+  "version": "1.0.0",
+  "description": "Cartes d'exploration pour jeux de role avec brouillard de guerre",
+  "main": "main.js",
+  "author": "Sylenus01",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "icons": "node scripts/generate-icon.js && node scripts/make-ico.js"
+  },
+  "build": {
+    "appId": "com.sylenus01.lecteurdecarte",
+    "productName": "Lecteur de carte",
+    "files": [
+      "main.js",
+      "index.html",
+      "style.css",
+      "app.js",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Lecteur de carte",
+      "script": "scripts/installer.nsi"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}
