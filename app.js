@@ -77,7 +77,7 @@ if (typeof document !== 'undefined') {
 }
 
 // ============================================================================
-// Application (navigateur)
+// Application (navigateur / Electron)
 // ============================================================================
 
 function main() {
@@ -86,11 +86,20 @@ function main() {
   const hint = document.getElementById('hint');
   const fileInput = document.getElementById('file-input');
   const fileName = document.getElementById('file-name');
+  const mapList = document.getElementById('map-list');
   const btnCalibrate = document.getElementById('btn-calibrate');
   const showGridInput = document.getElementById('show-grid');
   const gridStatus = document.getElementById('grid-status');
+  const gridFine = document.getElementById('grid-fine');
+  const gridSizeInput = document.getElementById('grid-size');
+  const gridThicknessInput = document.getElementById('grid-thickness');
+  const gridThicknessValue = document.getElementById('grid-thickness-value');
+  const gridOrientation = document.getElementById('grid-orientation');
+  const gridOxInput = document.getElementById('grid-ox');
+  const gridOyInput = document.getElementById('grid-oy');
   const calibrationControls = document.getElementById('calibration-controls');
   const calibrationHelp = document.getElementById('calibration-help');
+  const calibrationManual = document.getElementById('calibration-manual');
   const hexSizeInput = document.getElementById('hex-size');
   const hexSizeValue = document.getElementById('hex-size-value');
   const hexOrientation = document.getElementById('hex-orientation');
@@ -101,25 +110,85 @@ function main() {
   const pawnStatus = document.getElementById('pawn-status');
   const btnRecenter = document.getElementById('btn-recenter');
   const btnReset = document.getElementById('btn-reset');
+  const annotationModal = document.getElementById('annotation-modal');
+  const annotationTitle = document.getElementById('annotation-title');
+  const annotationText = document.getElementById('annotation-text');
+  const btnAnnotationValidate = document.getElementById('btn-annotation-validate');
+  const btnAnnotationDelete = document.getElementById('btn-annotation-delete');
+  const btnAnnotationCancel = document.getElementById('btn-annotation-cancel');
 
   const fogCanvas = document.createElement('canvas');
   const fogCtx = fogCanvas.getContext('2d');
+  const workCanvas = document.createElement('canvas');
+  const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+
+  const ANNOTATION_FONT_SIZE = 18;
 
   const state = {
+    maps: [], // registres IndexedDB {id, name, blob, grid, fog, pawn, radii, checks, annotations, gridStyle}
+    current: null,
     img: null,
-    imgName: '',
-    grid: null, // { ox, oy, size, orientation } origine en pixels image
+    imgUrl: null,
+    grid: null, // {ox, oy, size, orientation} origine en pixels image
     fog: new Map(), // "q,r" -> FOG_HIDDEN | FOG_SEMI | FOG_VISIBLE
-    pawn: null, // { q, r }
-    showGrid: true,
-    mode: 'move', // 'move' | 'mark'
-    view: { scale: 1, x: 0, y: 0 },
+    pawn: null, // {q, r}
+    checks: new Set(), // "q,r" hexagones marqués explorés
+    annotations: [], // {id, x, y, text} en pixels image
+    gridStyle: { thickness: 1 },
     radii: { visible: 1, semi: 2 },
-    calibration: null, // { ox, oy, size, orientation, originSet }
+    showGrid: true,
+    mode: 'move', // 'move' | 'mark' | 'annotate'
+    view: { scale: 1, x: 0, y: 0 },
+    calibration: null,
+    mouse: null, // position souris en pixels CSS relatively au canvas
+    annotationEditing: null, // {id?, x, y}
   };
 
   let hoverHex = null;
   let drag = null;
+  let saveTimer = null;
+  let db = null;
+
+  // ---------- IndexedDB ----------
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('lecteur-carte', 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore('maps', { keyPath: 'id' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbGetAll() {
+    return new Promise((resolve, reject) => {
+      const req = db.transaction('maps').objectStore('maps').getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbPut(record) {
+    return new Promise((resolve, reject) => {
+      const req = db.transaction('maps', 'readwrite').objectStore('maps').put(record);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbDelete(id) {
+    return new Promise((resolve, reject) => {
+      const req = db.transaction('maps', 'readwrite').objectStore('maps').delete(id);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function newId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
 
   // ---------- Géométrie ----------
 
@@ -167,6 +236,30 @@ function main() {
     c.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, dpr * v.x, dpr * v.y);
   }
 
+  function eventWorldFromCss(mx, my) {
+    return {
+      x: (mx - state.view.x) / state.view.scale,
+      y: (my - state.view.y) / state.view.scale,
+    };
+  }
+
+  function eventWorld(e) {
+    const rect = canvas.getBoundingClientRect();
+    return eventWorldFromCss(e.clientX - rect.left, e.clientY - rect.top);
+  }
+
+  function eventHex(e) {
+    const grid = currentGrid();
+    if (!grid || !state.img) return null;
+    const w = eventWorld(e);
+    const h = pixelToAxial(w.x - grid.ox, w.y - grid.oy, grid.orientation, grid.size);
+    const p = axialToPixel(h.q, h.r, grid.orientation, grid.size);
+    const cx = grid.ox + p.x;
+    const cy = grid.oy + p.y;
+    if (cx < 0 || cx > state.img.width || cy < 0 || cy > state.img.height) return null;
+    return h;
+  }
+
   // ---------- Rendu ----------
 
   function render() {
@@ -176,7 +269,16 @@ function main() {
     ctx.fillStyle = '#141519';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     updateHint();
-    if (!state.img) return;
+    if (!state.img) {
+      const dpr = window.devicePixelRatio || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#9a9dab';
+      ctx.font = '16px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      const rect = canvas.getBoundingClientRect();
+      ctx.fillText('Aucune carte ouverte. Ajoutez une carte dans la section 1.', rect.width / 2, rect.height / 2);
+      return;
+    }
 
     worldTransform(ctx);
     ctx.drawImage(state.img, 0, 0);
@@ -187,12 +289,15 @@ function main() {
         drawGridLines(state.calibration, rect);
         drawOriginMarker(state.calibration);
       }
+      drawMagnifier();
       return;
     }
     if (!state.grid) return;
 
     drawFog(rect);
     if (state.showGrid) drawGridLines(state.grid, rect);
+    drawChecks();
+    drawAnnotations();
     if (hoverHex && !drag) drawHexOutline(hoverHex, 'rgba(255, 255, 255, 0.85)', 2);
     if (state.pawn) drawPawn();
   }
@@ -202,8 +307,9 @@ function main() {
     worldTransform(ctx);
     const range = hexRangeInRect(rect, grid);
     const img = state.img;
-    ctx.strokeStyle = 'rgba(255, 235, 150, 0.4)';
-    ctx.lineWidth = 1 / state.view.scale;
+    const thickness = state.calibration ? 1 : state.gridStyle.thickness;
+    ctx.strokeStyle = 'rgba(255, 235, 150, 0.45)';
+    ctx.lineWidth = thickness;
     ctx.beginPath();
     for (let q = range.q1; q <= range.q2; q++) {
       for (let r = range.r1; r <= range.r2; r++) {
@@ -322,6 +428,95 @@ function main() {
     ctx.fill();
   }
 
+  function drawChecks() {
+    if (!state.grid || state.checks.size === 0) return;
+    const grid = state.grid;
+    const img = state.img;
+    worldTransform(ctx);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const key of state.checks) {
+      const parts = key.split(',');
+      const q = parseInt(parts[0], 10);
+      const r = parseInt(parts[1], 10);
+      const p = axialToPixel(q, r, grid.orientation, grid.size);
+      const cx = grid.ox + p.x;
+      const cy = grid.oy + p.y;
+      if (cx < 0 || cx > img.width || cy < 0 || cy > img.height) continue;
+      const s = grid.size;
+      const x = cx + s * 0.36;
+      const y = cy - s * 0.36;
+      ctx.beginPath();
+      ctx.moveTo(x - s * 0.17, y);
+      ctx.lineTo(x - s * 0.04, y + s * 0.13);
+      ctx.lineTo(x + s * 0.19, y - s * 0.15);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.lineWidth = Math.max(3, s * 0.11);
+      ctx.stroke();
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = Math.max(1.5, s * 0.07);
+      ctx.stroke();
+    }
+  }
+
+  function annotationFont() {
+    return 'bold ' + ANNOTATION_FONT_SIZE + 'px "Segoe UI", sans-serif';
+  }
+
+  function drawAnnotations() {
+    if (state.annotations.length === 0) return;
+    worldTransform(ctx);
+    ctx.font = annotationFont();
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.lineJoin = 'round';
+    for (const a of state.annotations) {
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.strokeText(a.text, a.x, a.y);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(a.text, a.x, a.y);
+    }
+  }
+
+  function drawMagnifier() {
+    if (!state.mouse || !state.img) return;
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const mx = state.mouse.x;
+    const my = state.mouse.y;
+    const R = 70;
+    const Z = 4;
+    let lx = mx + 150;
+    let ly = my + 150;
+    lx = Math.min(Math.max(R + 4, lx), rect.width - R - 4);
+    ly = Math.min(Math.max(R + 4, ly), rect.height - R - 4);
+    const w = eventWorldFromCss(mx, my);
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.beginPath();
+    ctx.arc(lx, ly, R, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#141519';
+    ctx.fillRect(lx - R, ly - R, 2 * R, 2 * R);
+    ctx.setTransform(dpr * Z, 0, 0, dpr * Z, dpr * (lx - Z * w.x), dpr * (ly - Z * w.y));
+    ctx.drawImage(state.img, 0, 0);
+    ctx.restore();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.strokeStyle = '#ffd966';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(lx, ly, R, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#ff7675';
+    ctx.beginPath();
+    ctx.moveTo(lx - 10, ly);
+    ctx.lineTo(lx + 10, ly);
+    ctx.moveTo(lx, ly - 10);
+    ctx.lineTo(lx, ly + 10);
+    ctx.stroke();
+  }
+
   // ---------- Brouillard de guerre ----------
 
   function applyReveal() {
@@ -344,29 +539,294 @@ function main() {
     }
   }
 
-  // ---------- Interactions souris ----------
+  // ---------- Sauvegarde ----------
 
-  function eventWorld(e) {
-    const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    return {
-      x: (mx - state.view.x) / state.view.scale,
-      y: (my - state.view.y) / state.view.scale,
+  function saveCurrentNow() {
+    if (!state.current || !db) return;
+    const rec = state.current;
+    rec.grid = state.grid;
+    const fog = {};
+    for (const [k, v] of state.fog) fog[k] = v;
+    rec.fog = fog;
+    rec.pawn = state.pawn;
+    rec.radii = state.radii;
+    rec.checks = Array.from(state.checks);
+    rec.annotations = state.annotations;
+    rec.gridStyle = state.gridStyle;
+    rec.updatedAt = Date.now();
+    dbPut(rec).catch(() => {});
+  }
+
+  function saveCurrent() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveCurrentNow, 400);
+  }
+
+  function afterStateChange() {
+    saveCurrent();
+    updateUI();
+    render();
+  }
+
+  // ---------- Bibliothèque de cartes ----------
+
+  function renderMapList() {
+    mapList.innerHTML = '';
+    const sorted = state.maps.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    for (const rec of sorted) {
+      const li = document.createElement('li');
+      if (state.current && state.current.id === rec.id) li.className = 'current';
+      const name = document.createElement('span');
+      name.className = 'map-name';
+      name.textContent = rec.name;
+      name.title = rec.name;
+      const openBtn = document.createElement('button');
+      openBtn.className = 'small';
+      openBtn.textContent = 'Ouvrir';
+      openBtn.addEventListener('click', () => openMap(rec));
+      const delBtn = document.createElement('button');
+      delBtn.className = 'small';
+      delBtn.textContent = 'Supprimer';
+      delBtn.addEventListener('click', () => deleteMap(rec));
+      li.appendChild(name);
+      li.appendChild(openBtn);
+      li.appendChild(delBtn);
+      mapList.appendChild(li);
+    }
+  }
+
+  function openMap(rec) {
+    saveCurrentNow();
+    state.current = rec;
+    state.grid = rec.grid || null;
+    state.fog = new Map(Object.entries(rec.fog || {}));
+    state.pawn = rec.pawn || null;
+    state.radii = rec.radii || { visible: 1, semi: 2 };
+    state.checks = new Set(rec.checks || []);
+    state.annotations = rec.annotations || [];
+    state.gridStyle = rec.gridStyle || { thickness: 1 };
+    state.calibration = null;
+    calibrationControls.hidden = true;
+    hoverHex = null;
+    if (state.imgUrl) URL.revokeObjectURL(state.imgUrl);
+    state.imgUrl = URL.createObjectURL(rec.blob);
+    const img = new Image();
+    img.onload = () => {
+      state.img = img;
+      fitView();
+      updateUI();
+      renderMapList();
+      render();
     };
+    img.src = state.imgUrl;
+    localStorage.setItem('lecteur-carte:current', rec.id);
+    calibrationControls.hidden = true;
+    gridFine.hidden = !state.grid;
+    updateUI();
+    renderMapList();
   }
 
-  function eventHex(e) {
-    const grid = currentGrid();
-    if (!grid || !state.img) return null;
-    const w = eventWorld(e);
-    const h = pixelToAxial(w.x - grid.ox, w.y - grid.oy, grid.orientation, grid.size);
-    const p = axialToPixel(h.q, h.r, grid.orientation, grid.size);
-    const cx = grid.ox + p.x;
-    const cy = grid.oy + p.y;
-    if (cx < 0 || cx > state.img.width || cy < 0 || cy > state.img.height) return null;
-    return h;
+  function deleteMap(rec) {
+    if (!confirm('Supprimer la carte « ' + rec.name + ' » et sa progression ?')) return;
+    dbDelete(rec.id).then(() => {
+      state.maps = state.maps.filter(m => m.id !== rec.id);
+      if (state.current && state.current.id === rec.id) {
+        state.current = null;
+        state.img = null;
+        if (state.imgUrl) URL.revokeObjectURL(state.imgUrl);
+        state.imgUrl = null;
+        state.grid = null;
+        state.fog = new Map();
+        state.pawn = null;
+        state.checks = new Set();
+        state.annotations = [];
+      }
+      renderMapList();
+      updateUI();
+      render();
+    }).catch(() => {});
   }
+
+  function addMap(file) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const rec = {
+        id: newId(),
+        name: file.name,
+        blob: file,
+        grid: null,
+        fog: {},
+        pawn: null,
+        radii: { visible: 1, semi: 2 },
+        checks: [],
+        annotations: [],
+        gridStyle: { thickness: 1 },
+        updatedAt: Date.now(),
+      };
+      // Import d'une éventuelle progression de l'ancienne version (localStorage).
+      try {
+        const legacyKey = 'lecteur-carte:' + file.name + ':' + img.width + 'x' + img.height;
+        const legacy = localStorage.getItem(legacyKey);
+        if (legacy) {
+          const data = JSON.parse(legacy);
+          if (data.grid) rec.grid = data.grid;
+          if (data.fog) rec.fog = data.fog;
+          if (data.pawn) rec.pawn = data.pawn;
+          if (data.radii) rec.radii = data.radii;
+        }
+      } catch (err) { /* import impossible, on continue */ }
+      state.maps.push(rec);
+      dbPut(rec).then(() => openMap(rec)).catch(() => {});
+    };
+    img.src = url;
+  }
+
+  // ---------- Calibration ----------
+
+  function startCalibration() {
+    if (!state.img) {
+      alert('Ouvrez d\'abord une carte.');
+      return;
+    }
+    state.calibration = {
+      method: 'manual',
+      step: 1,
+      ox: 0,
+      oy: 0,
+      size: state.grid ? state.grid.size : 40,
+      orientation: state.grid ? state.grid.orientation : 'pointy',
+      originSet: false,
+    };
+    calibrationControls.hidden = false;
+    gridFine.hidden = true;
+    calibrationManual.hidden = false;
+    document.querySelector('input[name="calib-method"][value="manual"]').checked = true;
+    setCalibMethod('manual');
+    hexSizeInput.value = Math.round(state.calibration.size);
+    hexSizeValue.textContent = Math.round(state.calibration.size);
+    hexOrientation.value = state.calibration.orientation;
+    calibrationHelp.textContent = 'Cliquez au centre d\'un hexagone de référence.';
+    canvas.style.cursor = 'crosshair';
+    updateHint();
+    render();
+  }
+
+  function setCalibMethod(method) {
+    if (!state.calibration) return;
+    state.calibration.method = method;
+    state.calibration.step = 1;
+    state.calibration.originSet = false;
+    calibrationManual.hidden = method !== 'manual';
+    if (method === 'manual') {
+      calibrationHelp.textContent = 'Cliquez au centre d\'un hexagone de référence.';
+    } else {
+      calibrationHelp.textContent = 'Cliquez sur une zone de la carte contenant des hexagones pour lancer l\'analyse automatique.';
+    }
+    updateHint();
+    render();
+  }
+
+  function calibrateManualClick(w) {
+    const c = state.calibration;
+    if (c.step === 1) {
+      c.ox = w.x;
+      c.oy = w.y;
+      c.originSet = true;
+      c.step = 2;
+      calibrationHelp.textContent = 'Référence placée. Cliquez sur le centre d\'un hexagone LOINTAIN pour affiner la taille, ou validez directement.';
+    } else if (c.step === 2) {
+      const hB = pixelToAxial(w.x - c.ox, w.y - c.oy, c.orientation, c.size);
+      const p = axialToPixel(hB.q, hB.r, c.orientation, 1);
+      const K = Math.hypot(p.x, p.y);
+      const D = Math.hypot(w.x - c.ox, w.y - c.oy);
+      if (K > 0 && D > 0) {
+        c.size = Math.min(500, Math.max(4, D / K));
+        hexSizeInput.value = Math.round(c.size * 10) / 10;
+        hexSizeValue.textContent = Math.round(c.size * 10) / 10;
+      }
+      c.step = 3;
+      calibrationHelp.textContent = 'Taille affinée à ' + (Math.round(c.size * 10) / 10) + ' px. Ajustez si nécessaire, puis validez.';
+    }
+    render();
+  }
+
+  function calibrateAutoClick(w) {
+    const c = state.calibration;
+    const priorSize = state.grid ? state.grid.size : c.size;
+    calibrationHelp.textContent = 'Analyse de l\'image en cours...';
+    setTimeout(() => {
+      const win = Math.min(768, Math.max(256, Math.round(priorSize * 8)));
+      const x0 = Math.max(0, Math.min(state.img.width - win, Math.round(w.x - win / 2)));
+      const y0 = Math.max(0, Math.min(state.img.height - win, Math.round(w.y - win / 2)));
+      const ww = Math.min(win, state.img.width - x0);
+      const hh = Math.min(win, state.img.height - y0);
+      workCanvas.width = ww;
+      workCanvas.height = hh;
+      workCtx.drawImage(state.img, x0, y0, ww, hh, 0, 0, ww, hh);
+      const imageData = workCtx.getImageData(0, 0, ww, hh);
+      const gray = new Float64Array(ww * hh);
+      const d = imageData.data;
+      for (let i = 0; i < ww * hh; i++) {
+        gray[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+      }
+      let det = null;
+      try {
+        det = detectGrid(gray, ww, hh, state.grid ? { size: state.grid.size } : null);
+      } catch (err) {
+        det = null;
+      }
+      if (det) {
+        c.ox = x0 + det.origin.x;
+        c.oy = y0 + det.origin.y;
+        c.size = det.size;
+        c.orientation = det.orientation;
+        c.originSet = true;
+        c.step = 3;
+        hexOrientation.value = det.orientation;
+        calibrationHelp.textContent = 'Détection : taille ' + det.size.toFixed(1) + ' px, orientation '
+          + (det.orientation === 'pointy' ? 'pointes en haut' : 'plats en haut')
+          + ', confiance ' + Math.round(det.confidence * 100) + ' %. Vérifiez l\'alignement, affinez en manuel si besoin, puis validez.';
+      } else {
+        calibrationHelp.textContent = 'Détection impossible sur cette zone. Essayez une autre zone ou la méthode manuelle précise.';
+      }
+      render();
+    }, 50);
+  }
+
+  function validateGrid() {
+    const c = state.calibration;
+    if (!c || !c.originSet) return;
+    const hasProgress = state.fog.size > 0 || state.checks.size > 0;
+    if (hasProgress && !confirm('Recalibrer la grille effacera la progression d\'exploration (brouillard et coches). Continuer ?')) return;
+    state.grid = { ox: c.ox, oy: c.oy, size: c.size, orientation: c.orientation };
+    state.calibration = null;
+    calibrationControls.hidden = true;
+    gridFine.hidden = false;
+    canvas.style.cursor = 'default';
+    state.fog = new Map();
+    state.checks = new Set();
+    state.pawn = pixelToAxial(
+      state.img.width / 2 - state.grid.ox,
+      state.img.height / 2 - state.grid.oy,
+      state.grid.orientation,
+      state.grid.size,
+    );
+    applyReveal();
+    afterStateChange();
+  }
+
+  function cancelCalibration() {
+    state.calibration = null;
+    calibrationControls.hidden = true;
+    gridFine.hidden = !state.grid;
+    canvas.style.cursor = 'default';
+    updateHint();
+    render();
+  }
+
+  // ---------- Interactions souris ----------
 
   canvas.addEventListener('wheel', (e) => {
     if (!state.img) return;
@@ -391,6 +851,13 @@ function main() {
   });
 
   window.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const inside = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+    if (inside && state.img) {
+      state.mouse = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    } else {
+      state.mouse = null;
+    }
     if (drag) {
       const dx = e.clientX - drag.x0;
       const dy = e.clientY - drag.y0;
@@ -402,7 +869,11 @@ function main() {
       }
       return;
     }
-    if (e.target !== canvas || !state.img || state.calibration) return;
+    if (!inside || !state.img) return;
+    if (state.calibration) {
+      render();
+      return;
+    }
     const h = eventHex(e);
     const key = h ? h.q + ',' + h.r : null;
     const prev = hoverHex ? hoverHex.q + ',' + hoverHex.r : null;
@@ -420,6 +891,7 @@ function main() {
   });
 
   canvas.addEventListener('mouseleave', () => {
+    state.mouse = null;
     if (hoverHex) {
       hoverHex = null;
       render();
@@ -441,20 +913,21 @@ function main() {
   function handleClick(e) {
     if (state.calibration) {
       const w = eventWorld(e);
-      state.calibration.ox = w.x;
-      state.calibration.oy = w.y;
-      state.calibration.originSet = true;
-      calibrationHelp.textContent = 'Grille positionnée. Ajustez la taille et l\'orientation, puis cliquez sur « Valider ».';
-      render();
+      if (state.calibration.method === 'manual') calibrateManualClick(w);
+      else calibrateAutoClick(w);
       return;
     }
     if (!state.img || !state.grid) return;
+    if (state.mode === 'annotate') {
+      handleAnnotationClick(e);
+      return;
+    }
     const h = eventHex(e);
     if (!h) return;
     if (state.mode === 'mark') {
       const key = h.q + ',' + h.r;
-      const cur = state.fog.get(key) || FOG_HIDDEN;
-      state.fog.set(key, cur === FOG_VISIBLE ? FOG_HIDDEN : FOG_VISIBLE);
+      if (state.checks.has(key)) state.checks.delete(key);
+      else state.checks.add(key);
     } else {
       state.pawn = h;
       applyReveal();
@@ -462,80 +935,117 @@ function main() {
     afterStateChange();
   }
 
-  // ---------- Sauvegarde locale ----------
+  // ---------- Annotations ----------
 
-  function storageKey() {
-    return 'lecteur-carte:' + state.imgName + ':' + state.img.width + 'x' + state.img.height;
+  function annotationBounds(a) {
+    ctx.save();
+    ctx.font = annotationFont();
+    const width = ctx.measureText(a.text).width;
+    ctx.restore();
+    return { x: a.x - 6, y: a.y - ANNOTATION_FONT_SIZE / 2 - 6, w: width + 12, h: ANNOTATION_FONT_SIZE + 12 };
   }
 
-  function saveState() {
-    if (!state.img) return;
-    try {
-      const fog = {};
-      for (const [k, v] of state.fog) fog[k] = v;
-      localStorage.setItem(storageKey(), JSON.stringify({
-        grid: state.grid,
-        fog: fog,
-        pawn: state.pawn,
-        radii: state.radii,
-      }));
-    } catch (err) {
-      // Stockage local indisponible : la progression n'est pas conservée.
+  function handleAnnotationClick(e) {
+    const w = eventWorld(e);
+    if (w.x < 0 || w.x > state.img.width || w.y < 0 || w.y > state.img.height) return;
+    for (let i = state.annotations.length - 1; i >= 0; i--) {
+      const a = state.annotations[i];
+      const b = annotationBounds(a);
+      if (w.x >= b.x && w.x <= b.x + b.w && w.y >= b.y && w.y <= b.y + b.h) {
+        openAnnotationModal(a.id, a.x, a.y, a.text);
+        return;
+      }
     }
+    openAnnotationModal(null, w.x, w.y, '');
   }
 
-  function tryRestore() {
-    try {
-      const raw = localStorage.getItem(storageKey());
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      if (data.grid) state.grid = data.grid;
-      if (data.fog) state.fog = new Map(Object.entries(data.fog));
-      if (data.pawn) state.pawn = data.pawn;
-      if (data.radii) state.radii = data.radii;
-    } catch (err) {
-      // Sauvegarde illisible : on ignore.
+  function openAnnotationModal(id, x, y, text) {
+    state.annotationEditing = { id, x, y };
+    annotationTitle.textContent = id ? 'Modifier l\'annotation' : 'Nouvelle annotation';
+    annotationText.value = text;
+    btnAnnotationDelete.hidden = !id;
+    annotationModal.hidden = false;
+    annotationText.focus();
+  }
+
+  function closeAnnotationModal() {
+    annotationModal.hidden = true;
+    state.annotationEditing = null;
+  }
+
+  function validateAnnotation() {
+    const ed = state.annotationEditing;
+    if (!ed) return;
+    const text = annotationText.value.trim();
+    if (ed.id) {
+      const a = state.annotations.find(x => x.id === ed.id);
+      if (a) {
+        if (text) a.text = text;
+        else state.annotations = state.annotations.filter(x => x.id !== ed.id);
+      }
+    } else if (text) {
+      state.annotations.push({ id: newId(), x: ed.x, y: ed.y, text });
     }
+    closeAnnotationModal();
+    afterStateChange();
+  }
+
+  function deleteAnnotation() {
+    const ed = state.annotationEditing;
+    if (!ed || !ed.id) return;
+    state.annotations = state.annotations.filter(x => x.id !== ed.id);
+    closeAnnotationModal();
+    afterStateChange();
   }
 
   // ---------- Interface ----------
 
-  function afterStateChange() {
-    saveState();
-    updateUI();
-    render();
-  }
-
   function updateHint() {
     let text;
     if (!state.img) {
-      text = 'Ouvrez une image de carte (JPEG ou PNG) pour commencer.';
+      text = 'Ajoutez une carte (JPEG ou PNG) dans la section 1 pour commencer.';
     } else if (state.calibration) {
-      text = state.calibration.originSet
-        ? 'Ajustez la taille et l\'orientation des hexagones, puis cliquez sur « Valider ».'
-        : 'Cliquez au centre d\'un hexagone de la carte.';
+      text = state.calibration.method === 'auto'
+        ? 'Mode automatique : cliquez sur une zone de la carte pour analyser les hexagones.'
+        : state.calibration.step === 1
+          ? 'Cliquez au centre d\'un hexagone de référence. La loupe vous aide à viser précisément.'
+          : 'Cliquez sur un hexagone lointain pour affiner la taille, ou validez.';
     } else if (!state.grid) {
       text = 'Calibrez la grille d\'hexagones (section 2) pour commencer l\'exploration.';
-    } else if (!state.pawn) {
+    } else if (!state.pawn && state.mode === 'move') {
       text = 'Cliquez sur un hexagone pour placer le pion du groupe.';
     } else if (state.mode === 'mark') {
-      text = 'Cliquez sur un hexagone pour le marquer ou le démarquer comme entièrement exploré.';
+      text = 'Cliquez sur un hexagone pour ajouter ou retirer la coche « exploré » (le brouillard ne change pas).';
+    } else if (state.mode === 'annotate') {
+      text = 'Cliquez pour ajouter un texte, ou sur un texte existant pour le modifier.';
     } else {
       text = 'Cliquez sur un hexagone pour déplacer le pion du groupe. Molette : zoom. Glisser : déplacer la vue.';
     }
     hint.textContent = text;
   }
 
+  function setIfNotFocused(input, value) {
+    if (document.activeElement !== input) input.value = value;
+  }
+
   function updateUI() {
-    fileName.textContent = state.img ? state.imgName : 'Aucune image chargée.';
+    fileName.textContent = state.current ? state.current.name : 'Aucune carte ouverte.';
     gridStatus.textContent = state.grid
-      ? 'Grille calibrée (taille ' + Math.round(state.grid.size) + ' px).'
+      ? 'Grille calibrée (taille ' + (Math.round(state.grid.size * 10) / 10) + ' px).'
       : 'Grille non calibrée.';
     pawnStatus.textContent = state.pawn
       ? 'Pion placé : hexagone ' + state.pawn.q + ', ' + state.pawn.r + '.'
       : 'Pion non placé.';
-    radiusVisibleInput.value = state.radii.visible;
-    radiusSemiInput.value = state.radii.semi;
+    setIfNotFocused(radiusVisibleInput, state.radii.visible);
+    setIfNotFocused(radiusSemiInput, state.radii.semi);
+    if (state.grid) {
+      setIfNotFocused(gridSizeInput, Math.round(state.grid.size * 10) / 10);
+      setIfNotFocused(gridOxInput, Math.round(state.grid.ox * 10) / 10);
+      setIfNotFocused(gridOyInput, Math.round(state.grid.oy * 10) / 10);
+      if (document.activeElement !== gridOrientation) gridOrientation.value = state.grid.orientation;
+    }
+    gridThicknessInput.value = state.gridStyle.thickness;
+    gridThicknessValue.textContent = state.gridStyle.thickness;
   }
 
   function fitView() {
@@ -560,53 +1070,16 @@ function main() {
 
   fileInput.addEventListener('change', () => {
     const file = fileInput.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        state.img = img;
-        state.imgName = file.name;
-        state.grid = null;
-        state.fog = new Map();
-        state.pawn = null;
-        state.calibration = null;
-        hoverHex = null;
-        calibrationControls.hidden = true;
-        canvas.style.cursor = 'default';
-        fitView();
-        tryRestore();
-        updateUI();
-        render();
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
+    if (file) addMap(file);
     fileInput.value = '';
   });
 
-  btnCalibrate.addEventListener('click', () => {
-    if (!state.img) {
-      alert('Ouvrez d\'abord une image de carte.');
-      return;
-    }
-    state.calibration = {
-      ox: state.grid ? state.grid.ox : 0,
-      oy: state.grid ? state.grid.oy : 0,
-      size: state.grid ? state.grid.size : 40,
-      orientation: state.grid ? state.grid.orientation : 'pointy',
-      originSet: false,
-    };
-    calibrationControls.hidden = false;
-    calibrationHelp.textContent = state.grid
-      ? 'Cliquez au centre d\'un hexagone de la carte pour repositionner la grille (taille et orientation préremplies).'
-      : 'Cliquez au centre d\'un hexagone de la carte.';
-    hexSizeInput.value = state.calibration.size;
-    hexSizeValue.textContent = state.calibration.size;
-    hexOrientation.value = state.calibration.orientation;
-    canvas.style.cursor = 'crosshair';
-    updateHint();
-    render();
+  btnCalibrate.addEventListener('click', startCalibration);
+
+  document.querySelectorAll('input[name="calib-method"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (radio.checked) setCalibMethod(radio.value);
+    });
   });
 
   hexSizeInput.addEventListener('input', () => {
@@ -622,37 +1095,75 @@ function main() {
     render();
   });
 
-  btnValidateGrid.addEventListener('click', () => {
-    const c = state.calibration;
-    if (!c || !c.originSet) return;
-    if (state.fog.size > 0 && !confirm('Changer la grille effacera la progression d\'exploration. Continuer ?')) return;
-    state.grid = { ox: c.ox, oy: c.oy, size: c.size, orientation: c.orientation };
-    state.calibration = null;
-    calibrationControls.hidden = true;
-    canvas.style.cursor = 'default';
-    state.fog = new Map();
-    state.pawn = pixelToAxial(
-      state.img.width / 2 - state.grid.ox,
-      state.img.height / 2 - state.grid.oy,
-      state.grid.orientation,
-      state.grid.size,
-    );
-    applyReveal();
-    afterStateChange();
-  });
-
-  btnCancelGrid.addEventListener('click', () => {
-    state.calibration = null;
-    calibrationControls.hidden = true;
-    canvas.style.cursor = 'default';
-    updateHint();
-    render();
-  });
+  btnValidateGrid.addEventListener('click', validateGrid);
+  btnCancelGrid.addEventListener('click', cancelCalibration);
 
   showGridInput.addEventListener('change', () => {
     state.showGrid = showGridInput.checked;
     render();
   });
+
+  gridSizeInput.addEventListener('change', () => {
+    if (!state.grid) return;
+    let v = parseFloat(gridSizeInput.value);
+    if (isNaN(v)) v = state.grid.size;
+    v = Math.max(4, Math.min(500, v));
+    state.grid.size = v;
+    afterStateChange();
+  });
+
+  gridThicknessInput.addEventListener('input', () => {
+    state.gridStyle.thickness = parseFloat(gridThicknessInput.value);
+    gridThicknessValue.textContent = state.gridStyle.thickness;
+    render();
+    saveCurrent();
+  });
+
+  gridOrientation.addEventListener('change', () => {
+    if (!state.grid) return;
+    const v = gridOrientation.value;
+    if (v === state.grid.orientation) return;
+    const hasProgress = state.fog.size > 0 || state.checks.size > 0;
+    if (hasProgress && !confirm('Changer l\'orientation effacera la progression d\'exploration. Continuer ?')) {
+      gridOrientation.value = state.grid.orientation;
+      return;
+    }
+    state.grid.orientation = v;
+    state.fog = new Map();
+    state.checks = new Set();
+    applyReveal();
+    afterStateChange();
+  });
+
+  gridOxInput.addEventListener('change', () => {
+    if (!state.grid) return;
+    const v = parseFloat(gridOxInput.value);
+    if (!isNaN(v)) {
+      state.grid.ox = v;
+      afterStateChange();
+    }
+  });
+
+  gridOyInput.addEventListener('change', () => {
+    if (!state.grid) return;
+    const v = parseFloat(gridOyInput.value);
+    if (!isNaN(v)) {
+      state.grid.oy = v;
+      afterStateChange();
+    }
+  });
+
+  function nudgeOrigin(dx, dy) {
+    if (!state.grid) return;
+    state.grid.ox += dx;
+    state.grid.oy += dy;
+    afterStateChange();
+  }
+
+  document.getElementById('btn-nudge-left').addEventListener('click', () => nudgeOrigin(-0.5, 0));
+  document.getElementById('btn-nudge-right').addEventListener('click', () => nudgeOrigin(0.5, 0));
+  document.getElementById('btn-nudge-up').addEventListener('click', () => nudgeOrigin(0, -0.5));
+  document.getElementById('btn-nudge-down').addEventListener('click', () => nudgeOrigin(0, 0.5));
 
   document.querySelectorAll('input[name="mode"]').forEach((radio) => {
     radio.addEventListener('change', () => {
@@ -690,13 +1201,43 @@ function main() {
 
   btnReset.addEventListener('click', () => {
     if (!state.img) return;
-    if (!confirm('Effacer toute la progression d\'exploration (brouillard et position du pion) ?')) return;
+    if (!confirm('Effacer toute la progression d\'exploration (brouillard, coches et position du pion) ? Les annotations texte seront conservées.')) return;
     state.fog = new Map();
+    state.checks = new Set();
     state.pawn = null;
     afterStateChange();
   });
 
+  btnAnnotationValidate.addEventListener('click', validateAnnotation);
+  btnAnnotationDelete.addEventListener('click', deleteAnnotation);
+  btnAnnotationCancel.addEventListener('click', closeAnnotationModal);
+  annotationText.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') validateAnnotation();
+    if (e.key === 'Escape') closeAnnotationModal();
+  });
+
   window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('beforeunload', saveCurrentNow);
+
+  // ---------- Démarrage ----------
+
+  openDB().then((database) => {
+    db = database;
+    return dbGetAll();
+  }).then((records) => {
+    state.maps = records;
+    renderMapList();
+    const currentId = localStorage.getItem('lecteur-carte:current');
+    const rec = state.maps.find(m => m.id === currentId) || state.maps[0];
+    if (rec) openMap(rec);
+    else {
+      updateUI();
+      render();
+    }
+  }).catch(() => {
+    updateUI();
+    render();
+  });
 
   resizeCanvas();
   updateUI();

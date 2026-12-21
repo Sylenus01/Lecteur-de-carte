@@ -7,7 +7,7 @@
 Unicode true
 SetCompressor /SOLID lzma
 Name "Lecteur de carte"
-OutFile "${PROJECT_DIR}/dist/Lecteur de carte Setup 1.0.0.exe"
+OutFile "${PROJECT_DIR}/dist/Lecteur de carte Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\LecteurDeCarte"
 Icon "${PROJECT_DIR}/icon.ico"

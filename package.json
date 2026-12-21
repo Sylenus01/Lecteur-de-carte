@@ -1,6 +1,6 @@
 {
   "name": "lecteur-de-carte",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Cartes d'exploration pour jeux de role avec brouillard de guerre",
   "main": "main.js",
   "author": "Sylenus01",
@@ -18,7 +18,8 @@
       "index.html",
       "style.css",
       "app.js",
-      "icon.png"
+      "icon.png",
+      "grid-detect.js"
     ],
     "directories": {
       "output": "dist"
@@ -40,7 +41,8 @@
     "electronLanguages": [
       "en-US",
       "fr"
-    ]
+    ],
+    "artifactName": "Lecteur de carte Setup.exe"
   },
   "devDependencies": {
     "electron": "^45.8.2",

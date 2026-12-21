@@ -8,8 +8,8 @@ limite imposée par GitHub).
    sur la page GitHub du dépôt) et extrayez le fichier ZIP.
 2. Ouvrez le dossier « installateur » qui se trouve dans le dépôt extrait.
 3. Double-cliquez sur le fichier « Assembler-installateur.bat ».
-   L'installateur « Lecteur de carte Setup 1.0.0.exe » est recréé dans ce dossier.
-4. Double-cliquez sur « Lecteur de carte Setup 1.0.0.exe » pour lancer
+   L'installateur « Lecteur de carte Setup.exe » est recréé dans ce dossier.
+4. Double-cliquez sur « Lecteur de carte Setup.exe » pour lancer
    l'installation.
    Si Windows affiche « Windows a protégé votre PC » :
    cliquez sur « Informations complémentaires » puis « Exécuter quand même ».

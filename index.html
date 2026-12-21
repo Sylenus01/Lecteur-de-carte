@@ -13,29 +13,64 @@
       <p class="subtitle">Cartes d'exploration avec brouillard de guerre</p>
 
       <section>
-        <h2>1. Carte</h2>
-        <label class="button" for="file-input">Ouvrir une image...</label>
+        <h2>1. Cartes</h2>
+        <label class="button" for="file-input">Ajouter une carte...</label>
         <input type="file" id="file-input" accept=".jpg,.jpeg,.png" hidden>
-        <p id="file-name" class="info">Aucune image chargée.</p>
+        <ul id="map-list" class="map-list"></ul>
+        <p id="file-name" class="info">Aucune carte ouverte.</p>
       </section>
 
       <section>
         <h2>2. Grille d'hexagones</h2>
-        <button id="btn-calibrate">Calibrer la grille</button>
+        <button id="btn-calibrate">Calibrer / ajuster la grille</button>
         <label class="checkbox"><input type="checkbox" id="show-grid" checked> Afficher la grille</label>
         <p id="grid-status" class="info">Grille non calibrée.</p>
-        <div id="calibration-controls" hidden>
-          <p id="calibration-help" class="info"></p>
-          <label class="field">Taille des hexagones
-            <input type="range" id="hex-size" min="8" max="200" value="40">
-            <span id="hex-size-value">40</span> px
+
+        <div id="grid-fine" hidden>
+          <h3>Réglage fin</h3>
+          <label class="field">Taille des hexagones (px)
+            <input type="number" id="grid-size" min="4" max="500" step="0.1">
+          </label>
+          <label class="field">Épaisseur des traits (px)
+            <input type="range" id="grid-thickness" min="0.5" max="4" step="0.1">
+            <span id="grid-thickness-value">1</span>
           </label>
           <label class="field">Orientation
-            <select id="hex-orientation">
+            <select id="grid-orientation">
               <option value="pointy">Pointes en haut</option>
               <option value="flat">Plats en haut</option>
             </select>
           </label>
+          <div class="field">Origine (px image)
+            <input type="number" id="grid-ox" step="0.1" title="Position X de l'hexagone de référence">
+            <input type="number" id="grid-oy" step="0.1" title="Position Y de l'hexagone de référence">
+          </div>
+          <div class="row">
+            <button id="btn-nudge-left" title="Déplacer l'origine de -0,5 px">◀</button>
+            <button id="btn-nudge-right" title="Déplacer l'origine de +0,5 px">▶</button>
+            <button id="btn-nudge-up" title="Déplacer l'origine de -0,5 px">▲</button>
+            <button id="btn-nudge-down" title="Déplacer l'origine de +0,5 px">▼</button>
+            <span class="info">±0,5 px</span>
+          </div>
+        </div>
+
+        <div id="calibration-controls" hidden>
+          <p class="info">Méthode de calibration :</p>
+          <label class="checkbox"><input type="radio" name="calib-method" value="manual" checked> Manuel précis</label>
+          <label class="checkbox"><input type="radio" name="calib-method" value="auto"> Automatique (expérimental)</label>
+          <p id="calibration-help" class="info"></p>
+          <div id="calibration-manual">
+            <label class="field">Taille approximative (px)
+              <input type="range" id="hex-size" min="8" max="200" value="40">
+              <span id="hex-size-value">40</span>
+            </label>
+            <label class="field">Orientation
+              <select id="hex-orientation">
+                <option value="pointy">Pointes en haut</option>
+                <option value="flat">Plats en haut</option>
+              </select>
+            </label>
+          </div>
           <div class="row">
             <button id="btn-validate-grid">Valider</button>
             <button id="btn-cancel-grid">Annuler</button>
@@ -58,13 +93,15 @@
           <li><span class="swatch swatch-hidden"></span> Non exploré (brouillard épais)</li>
           <li><span class="swatch swatch-semi"></span> Semi-visible (brouillard léger)</li>
           <li><span class="swatch swatch-visible"></span> Exploré (entièrement visible)</li>
+          <li><span class="swatch swatch-check">✓</span> Hexagone marqué exploré (coche)</li>
         </ul>
       </section>
 
       <section>
-        <h2>4. Pion du groupe</h2>
+        <h2>4. Pion et annotations</h2>
         <label class="checkbox"><input type="radio" name="mode" value="move" checked> Déplacer le pion</label>
-        <label class="checkbox"><input type="radio" name="mode" value="mark"> Marquer comme exploré</label>
+        <label class="checkbox"><input type="radio" name="mode" value="mark"> Marquer exploré (coche)</label>
+        <label class="checkbox"><input type="radio" name="mode" value="annotate"> Annotation texte</label>
         <p id="pawn-status" class="info">Pion non placé.</p>
         <button id="btn-recenter">Recentrer la carte</button>
         <button id="btn-reset">Réinitialiser la progression</button>
@@ -76,7 +113,9 @@
           <li>Molette de la souris : zoom / dézoom</li>
           <li>Glisser avec la souris : déplacer la vue</li>
           <li>Clic gauche : agir sur l'hexagone survolé</li>
-          <li>Clic droit : changer manuellement l'état d'un hexagone</li>
+          <li>Clic droit : changer manuellement le brouillard d'un hexagone</li>
+          <li>Mode « Marquer exploré » : ajoute une coche, sans modifier le brouillard</li>
+          <li>Mode « Annotation texte » : clic pour ajouter ou modifier un texte</li>
         </ul>
       </section>
     </aside>
@@ -85,6 +124,20 @@
       <div id="hint"></div>
     </main>
   </div>
+
+  <div id="annotation-modal" hidden>
+    <div id="annotation-box">
+      <h3 id="annotation-title">Nouvelle annotation</h3>
+      <input type="text" id="annotation-text" placeholder="Nom de la ville, remarque...">
+      <div class="row">
+        <button id="btn-annotation-validate">Valider</button>
+        <button id="btn-annotation-delete">Supprimer</button>
+        <button id="btn-annotation-cancel">Annuler</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="grid-detect.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
