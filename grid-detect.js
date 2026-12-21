@@ -1,3 +1,4 @@
+(function () {
 'use strict';
 
 // ============================================================================
@@ -231,6 +232,9 @@ function detectGrid(gray, w, h, prior) {
   };
 }
 
+if (typeof window !== 'undefined') { window.detectGrid = detectGrid; }
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { detectGrid, sobelEdges, familyNormals, buildHistogram };
 }
+})();
