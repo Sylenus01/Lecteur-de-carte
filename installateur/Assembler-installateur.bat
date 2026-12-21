@@ -3,7 +3,7 @@ rem Assemblage de l'installateur Lecteur de carte a partir des deux fichiers .pa
 rem A placer dans le meme dossier que les fichiers .part1 et .part2
 
 echo Assemblage de l'installateur Lecteur de carte...
-copy /b "Lecteur de carte Setup.part1"+"Lecteur de carte Setup.part2" "Lecteur de carte Setup.exe" >nul
+copy /b /Y "Lecteur de carte Setup.part1"+"Lecteur de carte Setup.part2" "Lecteur de carte Setup.exe" >nul
 
 if exist "Lecteur de carte Setup.exe" (
   echo.
