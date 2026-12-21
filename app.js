@@ -608,17 +608,35 @@ function main() {
     state.calibration = null;
     calibrationControls.hidden = true;
     hoverHex = null;
-    if (state.imgUrl) URL.revokeObjectURL(state.imgUrl);
-    state.imgUrl = URL.createObjectURL(rec.blob);
-    const img = new Image();
-    img.onload = () => {
-      state.img = img;
-      fitView();
-      updateUI();
-      renderMapList();
-      render();
+    const load = (src) => {
+      const img = new Image();
+      img.onload = () => {
+        state.img = img;
+        fitView();
+        updateUI();
+        renderMapList();
+        render();
+      };
+      img.onerror = () => alert('Impossible d\'afficher l\'image de la carte « ' + rec.name + ' ».');
+      img.src = src;
     };
-    img.src = state.imgUrl;
+    if (rec.image) {
+      load(rec.image);
+    } else if (rec.blob) {
+      // Migration : les cartes enregistrées avec l'ancienne méthode (Blob)
+      // sont converties en données encodées.
+      const reader = new FileReader();
+      reader.onload = () => {
+        rec.image = reader.result;
+        delete rec.blob;
+        dbPut(rec).catch(() => {});
+        load(rec.image);
+      };
+      reader.onerror = () => alert('Impossible de lire l\'image de la carte « ' + rec.name + ' ».');
+      reader.readAsDataURL(rec.blob);
+    } else {
+      alert('Image introuvable pour la carte « ' + rec.name + ' ».');
+    }
     localStorage.setItem('lecteur-carte:current', rec.id);
     calibrationControls.hidden = true;
     gridFine.hidden = !state.grid;
@@ -633,8 +651,6 @@ function main() {
       if (state.current && state.current.id === rec.id) {
         state.current = null;
         state.img = null;
-        if (state.imgUrl) URL.revokeObjectURL(state.imgUrl);
-        state.imgUrl = null;
         state.grid = null;
         state.fog = new Map();
         state.pawn = null;
@@ -648,14 +664,16 @@ function main() {
   }
 
   function addMap(file) {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      const img = new Image();
+      img.onerror = () => alert('Impossible de charger l\'image sélectionnée. Vérifiez qu\'il s\'agit d\'un JPEG ou PNG valide.');
+      img.onload = () => {
       const rec = {
         id: newId(),
         name: file.name,
-        blob: file,
+        image: dataUrl,
         grid: null,
         fog: {},
         pawn: null,
@@ -678,9 +696,16 @@ function main() {
         }
       } catch (err) { /* import impossible, on continue */ }
       state.maps.push(rec);
-      dbPut(rec).then(() => openMap(rec)).catch(() => {});
+      renderMapList();
+      dbPut(rec).then(() => openMap(rec)).catch((err) => {
+        console.error(err);
+        alert('Impossible d\'enregistrer la carte dans le stockage local.');
+      });
+      };
+      img.src = dataUrl;
     };
-    img.src = url;
+    reader.onerror = () => alert('Impossible de lire le fichier sélectionné.');
+    reader.readAsDataURL(file);
   }
 
   // ---------- Calibration ----------
