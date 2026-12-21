@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lecteur de carte — Exploration &amp; brouillard de guerre</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="panel">
+      <h1>Lecteur de carte</h1>
+      <p class="subtitle">Cartes d'exploration avec brouillard de guerre</p>
+
+      <section>
+        <h2>1. Carte</h2>
+        <label class="button" for="file-input">Ouvrir une image...</label>
+        <input type="file" id="file-input" accept=".jpg,.jpeg,.png" hidden>
+        <p id="file-name" class="info">Aucune image chargée.</p>
+      </section>
+
+      <section>
+        <h2>2. Grille d'hexagones</h2>
+        <button id="btn-calibrate">Calibrer la grille</button>
+        <label class="checkbox"><input type="checkbox" id="show-grid" checked> Afficher la grille</label>
+        <p id="grid-status" class="info">Grille non calibrée.</p>
+        <div id="calibration-controls" hidden>
+          <p id="calibration-help" class="info"></p>
+          <label class="field">Taille des hexagones
+            <input type="range" id="hex-size" min="8" max="200" value="40">
+            <span id="hex-size-value">40</span> px
+          </label>
+          <label class="field">Orientation
+            <select id="hex-orientation">
+              <option value="pointy">Pointes en haut</option>
+              <option value="flat">Plats en haut</option>
+            </select>
+          </label>
+          <div class="row">
+            <button id="btn-validate-grid">Valider</button>
+            <button id="btn-cancel-grid">Annuler</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>3. Brouillard de guerre</h2>
+        <label class="field">Rayon entièrement visible (hexagones)
+          <input type="number" id="radius-visible" min="0" max="10" value="1">
+        </label>
+        <label class="field">Rayon semi-visible (hexagones)
+          <input type="number" id="radius-semi" min="0" max="10" value="2">
+        </label>
+        <p class="info">Autour du pion : les hexagones du rayon visible sont entièrement révélés,
+          ceux du rayon semi-visible le sont partiellement. Le rayon semi-visible doit être
+          supérieur ou égal au rayon visible.</p>
+        <ul class="legend">
+          <li><span class="swatch swatch-hidden"></span> Non exploré (brouillard épais)</li>
+          <li><span class="swatch swatch-semi"></span> Semi-visible (brouillard léger)</li>
+          <li><span class="swatch swatch-visible"></span> Exploré (entièrement visible)</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>4. Pion du groupe</h2>
+        <label class="checkbox"><input type="radio" name="mode" value="move" checked> Déplacer le pion</label>
+        <label class="checkbox"><input type="radio" name="mode" value="mark"> Marquer comme exploré</label>
+        <p id="pawn-status" class="info">Pion non placé.</p>
+        <button id="btn-recenter">Recentrer la carte</button>
+        <button id="btn-reset">Réinitialiser la progression</button>
+      </section>
+
+      <section>
+        <h2>Aide</h2>
+        <ul class="help">
+          <li>Molette de la souris : zoom / dézoom</li>
+          <li>Glisser avec la souris : déplacer la vue</li>
+          <li>Clic gauche : agir sur l'hexagone survolé</li>
+          <li>Clic droit : changer manuellement l'état d'un hexagone</li>
+        </ul>
+      </section>
+    </aside>
+    <main id="map-area">
+      <canvas id="map"></canvas>
+      <div id="hint"></div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
